@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IBM i (AS/400) 商品マスター セマンティック検索デモ</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2rem;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+        }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            padding: 24px;
+            margin-bottom: 20px;
+        }
+
+        .card h2 {
+            color: #333;
+            margin-bottom: 16px;
+            font-size: 1.2rem;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 8px;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .search-box {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .search-box input {
+            flex: 1;
+            padding: 14px 20px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: border-color 0.3s;
+        }
+
+        .search-box input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .results-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 900px) {
+            .results-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .result-card {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 16px;
+        }
+
+        .result-card h3 {
+            color: #333;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .result-card.keyword h3 {
+            color: #e67e22;
+        }
+
+        .result-card.semantic h3 {
+            color: #667eea;
+        }
+
+        .result-item {
+            background: white;
+            border-radius: 6px;
+            padding: 12px;
+            margin-bottom: 10px;
+            border-left: 4px solid #ccc;
+        }
+
+        .result-card.keyword .result-item {
+            border-left-color: #e67e22;
+        }
+
+        .result-card.semantic .result-item {
+            border-left-color: #667eea;
+        }
+
+        .result-item .product-name {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 4px;
+        }
+
+        .result-item .product-code {
+            font-size: 0.85rem;
+            color: #666;
+            font-family: monospace;
+        }
+
+        .result-item .product-category {
+            display: inline-block;
+            background: #e0e0e0;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            margin: 4px 0;
+        }
+
+        .result-item .product-desc {
+            font-size: 0.9rem;
+            color: #555;
+            margin-top: 4px;
+        }
+
+        .result-item .score {
+            font-size: 0.85rem;
+            color: #888;
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid #eee;
+        }
+
+        .score-bar {
+            height: 6px;
+            background: #e0e0e0;
+            border-radius: 3px;
+            margin-top: 4px;
+            overflow: hidden;
+        }
+
+        .score-bar-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 0.5s ease;
+        }
+
+        .result-card.keyword .score-bar-fill {
+            background: linear-gradient(90deg, #f39c12, #e67e22);
+        }
+
+        .result-card.semantic .score-bar-fill {
+            background: linear-gradient(90deg, #667eea, #764ba2);
+        }
+
+        .products-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+        }
+
+        .products-table th,
+        .products-table td {
+            padding: 10px;
+            text-align: left;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .products-table th {
+            background: #f8f9fa;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .products-table tr:hover {
+            background: #f8f9fa;
+        }
+
+        .status {
+            padding: 8px 16px;
+            border-radius: 6px;
+            margin-bottom: 16px;
+            font-size: 0.9rem;
+        }
+
+        .status.info {
+            background: #e3f2fd;
+            color: #1565c0;
+        }
+
+        .status.success {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+
+        .status.warning {
+            background: #fff3e0;
+            color: #ef6c00;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 8px;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        .no-results {
+            text-align: center;
+            padding: 20px;
+            color: #888;
+        }
+
+        .example-queries {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .example-query {
+            background: #f0f0f0;
+            padding: 6px 12px;
+            border-radius: 16px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .example-query:hover {
+            background: #667eea;
+            color: white;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>IBM i (AS/400) 商品マスター セマンティック検索</h1>
+            <p>AWS Bedrock Cohere を使用した意味ベース検索デモ</p>
+        </div>
+
+        <div class="card">
+            <h2>1. データ同期</h2>
+            <div id="dataStatus" class="status info">データが同期されていません</div>
+            <div id="connectionStatus" class="status info" style="margin-top: 8px;">接続状態を確認中...</div>
+            <div style="margin-top: 16px;">
+                <button class="btn btn-primary" onclick="syncFromAS400()" id="syncBtn">
+                    AS/400から同期（データ取得+ベクトル化）
+                </button>
+            </div>
+            <p style="color: #666; font-size: 0.85rem; margin-top: 12px;">
+                AS/400からデータを取得し、Cohereでベクトル化してPostgreSQLに保存します。
+                <br>PostgreSQLには商品コード(CODE)とベクトルのみを保存し、検索時にAS/400から詳細データを取得します。
+            </p>
+        </div>
+
+        <div class="card">
+            <h2>2. 検索比較</h2>
+            <p style="color: #666; margin-bottom: 12px;">
+                キーワード検索（従来方式）とセマンティック検索（意味ベース）を比較します
+            </p>
+            <div class="search-box">
+                <input type="text" id="searchQuery" placeholder="検索キーワードを入力..."
+                    onkeypress="if(event.key==='Enter')search()">
+                <button class="btn btn-primary" onclick="search()">検索</button>
+            </div>
+            <div class="example-queries">
+                <span style="color: #666; font-size: 0.85rem;">検索例:</span>
+                <span class="example-query" onclick="setQuery('トルク')">トルク</span>
+                <span class="example-query" onclick="setQuery('管理システム')">管理システム</span>
+                <span class="example-query" onclick="setQuery('ソフトウェア')">ソフトウェア</span>
+                <span class="example-query" onclick="setQuery('測定器')">測定器</span>
+                <span class="example-query" onclick="setQuery('電子機器')">電子機器</span>
+            </div>
+        </div>
+
+        <div class="results-container">
+            <div class="result-card keyword">
+                <h3>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    キーワード検索（従来方式）
+                </h3>
+                <div id="keywordResults">
+                    <div class="no-results">検索結果がありません</div>
+                </div>
+            </div>
+            <div class="result-card semantic">
+                <h3>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+                        <path d="M2 17l10 5 10-5"></path>
+                        <path d="M2 12l10 5 10-5"></path>
+                    </svg>
+                    セマンティック検索（意味ベース）
+                </h3>
+                <div id="semanticResults">
+                    <div class="no-results">検索結果がありません</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = '';
+        let products = [];
+
+        async function search() {
+            const query = document.getElementById('searchQuery').value.trim();
+            if (!query) {
+                alert('検索キーワードを入力してください');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/api/search/compare`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ query, limit: 10 })
+                });
+                const data = await response.json();
+
+                displayResults('keywordResults', data.keywordResults || [], 'keyword');
+                displayResults('semanticResults', data.semanticResults || [], 'semantic');
+
+            } catch (error) {
+                console.error('Error:', error);
+                alert('検索中にエラーが発生しました: ' + error.message);
+            }
+        }
+
+        function setQuery(query) {
+            document.getElementById('searchQuery').value = query;
+            search();
+        }
+
+        function displayResults(containerId, results, type) {
+            const container = document.getElementById(containerId);
+
+            if (!results || results.length === 0) {
+                container.innerHTML = '<div class="no-results">検索結果がありません</div>';
+                return;
+            }
+
+            container.innerHTML = results.map((r, i) => `
+                <div class="result-item">
+                    <div class="product-name">${escapeHtml(r.product.name)}</div>
+                    <div class="product-code">${escapeHtml(r.product.code)}</div>
+                    <span class="product-category">${escapeHtml(r.product.category)}</span>
+                    <div class="product-desc">${escapeHtml(r.product.description)}</div>
+                    <div class="score">
+                        類似度: ${(r.score * 100).toFixed(1)}%
+                        <div class="score-bar">
+                            <div class="score-bar-fill" style="width: ${r.score * 100}%"></div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updateProductsTable() {
+            const tbody = document.getElementById('productsBody');
+            if (products.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: #888;">データがありません</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = products.map(p => `
+                <tr>
+                    <td><code>${escapeHtml(p.code)}</code></td>
+                    <td>${escapeHtml(p.name)}</td>
+                    <td>${escapeHtml(p.category)}</td>
+                    <td>${escapeHtml(p.description)}</td>
+                </tr>
+            `).join('');
+        }
+
+        function updateStatus(type, message) {
+            const status = document.getElementById('dataStatus');
+            status.className = `status ${type}`;
+            status.textContent = message;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // AS/400から同期（データ取得+ベクトル化を一括実行）
+        async function syncFromAS400() {
+            const btn = document.getElementById('syncBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="loading"></span>同期中（データ取得+ベクトル化）...';
+
+            try {
+                const response = await fetch(`${API_BASE}/api/sync`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ limit: 1000 })
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    updateStatus('success', data.message + ` (${data.duration})`);
+                    // 商品一覧を更新
+                    await loadProducts();
+                } else {
+                    updateStatus('warning', data.error || data.message || 'AS/400同期に失敗しました');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                updateStatus('warning', 'エラーが発生しました: ' + error.message);
+            }
+
+            btn.disabled = false;
+            btn.innerHTML = 'AS/400から同期（データ取得+ベクトル化）';
+        }
+
+        // 商品一覧を取得
+        async function loadProducts() {
+            try {
+                const response = await fetch(`${API_BASE}/api/products`);
+                const data = await response.json();
+                products = data.products || [];
+                updateProductsTable();
+
+                if (data.totalCount > 0) {
+                    updateStatus('success', `${data.totalCount}件の商品データ (${data.vectorizedCount}件ベクトル化済み)`);
+                }
+            } catch (error) {
+                console.error('Error loading products:', error);
+            }
+        }
+
+        // 接続状態を確認
+        async function checkStatus() {
+            try {
+                const response = await fetch(`${API_BASE}/api/sync/status`);
+                const data = await response.json();
+
+                const statusDiv = document.getElementById('connectionStatus');
+                let statusText = [];
+
+                if (data.as400Connected) {
+                    statusText.push('AS/400: 接続済み');
+                } else {
+                    statusText.push('AS/400: 未接続');
+                    document.getElementById('syncBtn').disabled = true;
+                    document.getElementById('syncBtn').title = 'AS/400接続が設定されていません';
+                }
+
+                if (data.cohereConnected) {
+                    statusText.push('Cohere: 接続済み');
+                } else {
+                    statusText.push('Cohere: 未接続');
+                }
+
+                if (data.vectorizedCount > 0) {
+                    statusText.push(`ベクトル化済み: ${data.vectorizedCount}件`);
+                }
+
+                statusDiv.textContent = statusText.join(' | ');
+                statusDiv.className = 'status ' + (data.as400Connected && data.cohereConnected ? 'success' : 'warning');
+
+                // 既存データがあれば商品一覧を読み込む
+                if (data.vectorizedCount > 0) {
+                    await loadProducts();
+                }
+            } catch (error) {
+                console.error('Error checking status:', error);
+                document.getElementById('connectionStatus').textContent = '接続状態の確認に失敗しました';
+                document.getElementById('connectionStatus').className = 'status warning';
+            }
+        }
+
+        // ページ読み込み時に接続状態を確認
+        window.onload = checkStatus;
+    </script>
+</body>
+
+</html>

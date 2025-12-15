@@ -1,0 +1,7 @@
+semantic-search-demo
+
+# ext_moduleディレクトリ内のすべてを無視
+ext_module/*
+
+# ただし.gitkeepは除外（コミットする）
+!ext_module/.gitkeep
