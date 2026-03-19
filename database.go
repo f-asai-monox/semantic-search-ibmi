@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
-	"os"
-
 	_ "github.com/lib/pq"
 	"github.com/pgvector/pgvector-go"
 )
@@ -197,15 +195,3 @@ func (d *Database) Close() error {
 	return d.db.Close()
 }
 
-func getEnv(key, defaultValue string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return defaultValue
-}
-
-// CodeWithScore は商品コードとスコアのペア
-type CodeWithScore struct {
-	Code  string  `json:"code"`
-	Score float64 `json:"score"`
-}

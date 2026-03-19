@@ -22,23 +22,41 @@ func main() {
 		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept},
 	}))
 
-	// データベース初期化
-	db, err := NewDatabase()
-	if err != nil {
-		log.Fatalf("データベース接続に失敗しました: %v", err)
+	// AWS リージョン設定
+	region := os.Getenv("AWS_REGION")
+	if region == "" {
+		region = "ap-northeast-1"
+	}
+
+	ctx := context.Background()
+
+	// ベクトルストア初期化（VECTOR_STORE環境変数で切り替え: "s3vectors" or "pgvector"）
+	vectorStoreType := os.Getenv("VECTOR_STORE")
+	if vectorStoreType == "" {
+		vectorStoreType = "s3vectors"
+	}
+
+	var db VectorDB
+	var err error
+	switch vectorStoreType {
+	case "s3vectors":
+		db, err = NewVectorStore(ctx, region)
+		if err != nil {
+			log.Fatalf("S3 Vectors接続に失敗しました: %v", err)
+		}
+	case "pgvector":
+		db, err = NewDatabase()
+		if err != nil {
+			log.Fatalf("PostgreSQL接続に失敗しました: %v", err)
+		}
+	default:
+		log.Fatalf("不明なVECTOR_STORE: %s (s3vectors または pgvector を指定してください)", vectorStoreType)
 	}
 	defer db.Close()
 
 	// スキーマ初期化
-	ctx := context.Background()
 	if err := db.InitSchema(ctx); err != nil {
 		log.Fatalf("スキーマ初期化に失敗しました: %v", err)
-	}
-
-	// Cohereクライアント初期化
-	region := os.Getenv("AWS_REGION")
-	if region == "" {
-		region = "ap-northeast-1"
 	}
 
 	cohereClient, err := NewCohereClient(ctx, region)
@@ -76,7 +94,7 @@ func main() {
 	}
 
 	// ハンドラー作成
-	handler := NewAppHandler(cohereClient, db, syncService)
+	handler := NewAppHandler(cohereClient, db, syncService, vectorStoreType)
 
 	// 静的ファイル配信
 	e.Static("/static", "static")
@@ -108,7 +126,7 @@ func main() {
 	log.Printf("サーバー起動: http://localhost:%s", port)
 	log.Printf("AWS Region: %s", region)
 	log.Printf("Cohere Model: cohere.embed-multilingual-v3")
-	log.Printf("Database: PostgreSQL + pgvector")
+	log.Printf("Vector Store: %s", vectorStoreType)
 	if as400Client != nil {
 		log.Printf("AS/400: 接続済み")
 	} else {

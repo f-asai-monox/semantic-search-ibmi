@@ -321,9 +321,9 @@
                     AS/400から同期（データ取得+ベクトル化）
                 </button>
             </div>
-            <p style="color: #666; font-size: 0.85rem; margin-top: 12px;">
-                AS/400からデータを取得し、Cohereでベクトル化してPostgreSQLに保存します。
-                <br>PostgreSQLには商品コード(CODE)とベクトルのみを保存し、検索時にAS/400から詳細データを取得します。
+            <p id="syncDescription" style="color: #666; font-size: 0.85rem; margin-top: 12px;">
+                AS/400からデータを取得し、Cohereでベクトル化してベクトルストアに保存します。
+                <br>ベクトルストアには商品コード(CODE)とベクトルのみを保存し、検索時にAS/400から詳細データを取得します。
             </p>
         </div>
 
@@ -537,6 +537,17 @@
 
                 if (data.vectorizedCount > 0) {
                     statusText.push(`ベクトル化済み: ${data.vectorizedCount}件`);
+                }
+
+                // ベクトルストア種別を表示
+                const storeLabel = data.vectorStoreType === 's3vectors' ? 'Amazon S3 Vectors' : 'PostgreSQL + pgvector';
+                statusText.push(`Vector Store: ${storeLabel}`);
+
+                // 説明文をベクトルストア種別に合わせて更新
+                const desc = document.getElementById('syncDescription');
+                if (desc) {
+                    desc.innerHTML = `AS/400からデータを取得し、Cohereでベクトル化して${storeLabel}に保存します。`
+                        + `<br>${storeLabel}には商品コード(CODE)とベクトルのみを保存し、検索時にAS/400から詳細データを取得します。`;
                 }
 
                 statusDiv.textContent = statusText.join(' | ');

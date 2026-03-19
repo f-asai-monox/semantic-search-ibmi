@@ -21,29 +21,44 @@ AWS Bedrock Cohere を使用した意味ベース検索デモアプリケーシ�
                     ┌─────┴─────┐
                     ▼           ▼
             ┌───────────┐  ┌───────────────┐
-            │ PostgreSQL │  │ AWS Bedrock   │
-            │ + pgvector │  │ Cohere        │
-            │ (CODE+Vec) │  │ (ベクトル化)   │
-            └───────────┘  └───────────────┘
+            │ VectorDB   │  │ AWS Bedrock   │
+            │ (切り替え)  │  │ Cohere        │
+            │            │  │ (ベクトル化)   │
+            │ - S3Vectors│  └───────────────┘
+            │ - pgvector │
+            └───────────┘
 ```
 
 ### データフロー
 
-1. **同期処理**: AS/400から商品データを取得 → Cohereでベクトル化 → PostgreSQLに保存（CODEとベクトルのみ）
-2. **セマンティック検索**: クエリをベクトル化 → PostgreSQLでベクトル検索 → 商品コードで AS/400から詳細取得
+1. **同期処理**: AS/400から商品データを取得 → Cohereでベクトル化 → ベクトルストアに保存（CODEとベクトルのみ）
+2. **セマンティック検索**: クエリをベクトル化 → ベクトルストアで検索 → 商品コードで AS/400から詳細取得
 3. **キーワード検索**: AS/400から全データ取得 → メモリ内で部分一致フィルタリング
 
 ## 必要条件
 
 - Go 1.24+
-- PostgreSQL（pgvector拡張）
-- IBM i Access ODBC Driver
-- AWS アカウント（Bedrock Cohere アクセス権限）
-- unixODBC（Linux環境）
+- AWS アカウント（Bedrock Cohere + S3 Vectors アクセス権限）
+- IBM i Access ODBC Driver（AS/400接続時）
+- unixODBC（Linux環境、AS/400接続時）
+- PostgreSQL + pgvector（pgvectorモードで使用する場合のみ）
 
 ## 環境変数
 
-### PostgreSQL 接続
+### ベクトルストア切り替え
+
+| 環境変数 | デフォルト値 | 説明 |
+|---------|------------|------|
+| `VECTOR_STORE` | `s3vectors` | ベクトルストアの種類（`s3vectors` または `pgvector`） |
+
+### Amazon S3 Vectors 接続（`VECTOR_STORE=s3vectors` の場合）
+
+| 環境変数 | デフォルト値 | 説明 |
+|---------|------------|------|
+| `S3V_BUCKET_NAME` | - | S3 Vectors バケット名（必須） |
+| `S3V_INDEX_NAME` | - | S3 Vectors インデックス名（必須） |
+
+### PostgreSQL 接続（`VECTOR_STORE=pgvector` の場合）
 
 | 環境変数 | デフォルト値 | 説明 |
 |---------|------------|------|
@@ -159,12 +174,28 @@ go build -o semantic-search-demo .
 
 ## 起動方法
 
-### 開発環境（DevContainer）
+### S3 Vectors モード（デフォルト）
 
 ```bash
 cd blog
 
-# 環境変数を設定して起動
+VECTOR_STORE=s3vectors \
+S3V_BUCKET_NAME=your-vector-bucket \
+S3V_INDEX_NAME=your-vector-index \
+AS400_HOST=192.168.101.6 \
+AS400_USER=your_user \
+AS400_PASSWORD=your_password \
+AS400_TABLE=B2BDEMOLIB.SHNMST \
+AWS_REGION=ap-northeast-1 \
+./semantic-search-demo
+```
+
+### pgvector モード
+
+```bash
+cd blog
+
+VECTOR_STORE=pgvector \
 DB_HOST=postgres \
 DB_PORT=5432 \
 DB_NAME=vector_db \
@@ -174,8 +205,6 @@ AS400_HOST=192.168.101.6 \
 AS400_USER=your_user \
 AS400_PASSWORD=your_password \
 AS400_TABLE=B2BDEMOLIB.SHNMST \
-AWS_ACCESS_KEY_ID=your_aws_key \
-AWS_SECRET_ACCESS_KEY=your_aws_secret \
 AWS_REGION=ap-northeast-1 \
 ./semantic-search-demo
 ```
@@ -183,13 +212,11 @@ AWS_REGION=ap-northeast-1 \
 ### 環境変数ファイルを使用する場合
 
 ```bash
-# .env ファイルを作成
+# .env ファイルを作成（S3 Vectors モードの例）
 cat > .env << 'EOF'
-DB_HOST=postgres
-DB_PORT=5432
-DB_NAME=vector_db
-DB_USER=vector_user
-DB_PASSWORD=vector123
+VECTOR_STORE=s3vectors
+S3V_BUCKET_NAME=your-vector-bucket
+S3V_INDEX_NAME=your-vector-index
 AS400_HOST=192.168.101.6
 AS400_USER=your_user
 AS400_PASSWORD=your_password
@@ -252,7 +279,13 @@ curl -X POST http://localhost:8090/api/sync \
 
 テーブル構造が異なる場合は、`as400_client.go` のクエリを修正してください。
 
-## PostgreSQL スキーマ
+## ベクトルストアのスキーマ
+
+### S3 Vectors モード
+
+スキーマは `InitSchema` で自動作成されます（Vector Bucket + Index、1024次元、cosine距離）。
+
+### pgvector モード
 
 ```sql
 CREATE TABLE product_vectors (
@@ -295,7 +328,7 @@ export AWS_ACCESS_KEY_ID=your_key
 export AWS_SECRET_ACCESS_KEY=your_secret
 ```
 
-### PostgreSQL接続エラー
+### PostgreSQL接続エラー（pgvectorモード）
 
 pgvector拡張が有効になっているか確認：
 
@@ -303,10 +336,15 @@ pgvector拡張が有効になっているか確認：
 CREATE EXTENSION IF NOT EXISTS vector;
 ```
 
+### S3 Vectors接続エラー
+
+`S3V_BUCKET_NAME` と `S3V_INDEX_NAME` が設定されているか確認してください。
+また、IAMロール/ユーザーに `s3vectors:*` の権限が必要です。
+
 ## 技術スタック
 
 - **Backend**: Go 1.24 + Echo v4
-- **Database**: PostgreSQL + pgvector
+- **Vector Store**: Amazon S3 Vectors（デフォルト）/ PostgreSQL + pgvector（切り替え可能）
 - **AI/ML**: AWS Bedrock Cohere (cohere.embed-multilingual-v3)
 - **AS/400接続**: IBM i Access ODBC Driver
 - **Frontend**: HTML + JavaScript（静的ファイル）

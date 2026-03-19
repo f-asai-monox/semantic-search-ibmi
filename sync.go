@@ -7,10 +7,10 @@ import (
 	"time"
 )
 
-// SyncService はAS/400とPostgreSQLの同期を管理する
+// SyncService はAS/400とベクトルストアの同期を管理する
 type SyncService struct {
 	as400Client  *AS400Client
-	db           *Database
+	db           VectorDB
 	cohereClient *CohereClient
 	tableName    string
 }
@@ -26,7 +26,7 @@ type SyncResult struct {
 }
 
 // NewSyncService は新しいSyncServiceを作成する
-func NewSyncService(as400Client *AS400Client, db *Database, cohereClient *CohereClient, tableName string) *SyncService {
+func NewSyncService(as400Client *AS400Client, db VectorDB, cohereClient *CohereClient, tableName string) *SyncService {
 	return &SyncService{
 		as400Client:  as400Client,
 		db:           db,

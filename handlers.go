@@ -11,17 +11,19 @@ import (
 
 // AppHandler はアプリケーションのハンドラーを保持する構造体
 type AppHandler struct {
-	cohereClient *CohereClient
-	db           *Database
-	syncService  *SyncService
+	cohereClient     *CohereClient
+	db               VectorDB
+	syncService      *SyncService
+	vectorStoreType  string
 }
 
 // NewAppHandler は新しいAppHandlerを作成する
-func NewAppHandler(cohereClient *CohereClient, db *Database, syncService *SyncService) *AppHandler {
+func NewAppHandler(cohereClient *CohereClient, db VectorDB, syncService *SyncService, vectorStoreType string) *AppHandler {
 	return &AppHandler{
-		cohereClient: cohereClient,
-		db:           db,
-		syncService:  syncService,
+		cohereClient:    cohereClient,
+		db:              db,
+		syncService:     syncService,
+		vectorStoreType: vectorStoreType,
 	}
 }
 
@@ -250,9 +252,10 @@ func (h *AppHandler) SyncStatus(c echo.Context) error {
 	vectorizedCount, _ := h.db.GetStats(ctx)
 
 	status := map[string]interface{}{
-		"as400Connected":  h.syncService != nil,
-		"cohereConnected": h.cohereClient != nil,
-		"vectorizedCount": vectorizedCount,
+		"as400Connected":   h.syncService != nil,
+		"cohereConnected":  h.cohereClient != nil,
+		"vectorizedCount":  vectorizedCount,
+		"vectorStoreType":  h.vectorStoreType,
 	}
 
 	return c.JSON(http.StatusOK, status)
