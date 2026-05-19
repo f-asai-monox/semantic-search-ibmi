@@ -32,6 +32,16 @@ func (c *AS400Client) FetchProductsByCodes(tableName string, codes []string) ([]
 	return nil, fmt.Errorf("AS/400 ODBC support is not available")
 }
 
+// SearchProductsByKeyword はDB2 LIKE検索（スタブ）
+func (c *AS400Client) SearchProductsByKeyword(tableName, keyword, category string, limit int) ([]Product, error) {
+	return nil, fmt.Errorf("AS/400 ODBC support is not available")
+}
+
+// FetchCategories はカテゴリ一覧を取得する（スタブ）
+func (c *AS400Client) FetchCategories(tableName string) ([]string, error) {
+	return nil, fmt.Errorf("AS/400 ODBC support is not available")
+}
+
 // Close は接続を閉じる（スタブ）
 func (c *AS400Client) Close() error {
 	return nil

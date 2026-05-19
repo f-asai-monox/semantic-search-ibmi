@@ -275,6 +275,105 @@ func (c *AS400Client) FetchProductsByCodes(tableName string, codes []string) ([]
 	return products, nil
 }
 
+// SearchProductsByKeyword はDB2 LIKE検索で商品名・説明にキーワードを含む商品を取得する
+// category が空でなければ追加でカテゴリのAND条件を付与する
+func (c *AS400Client) SearchProductsByKeyword(tableName, keyword, category string, limit int) ([]Product, error) {
+	if keyword == "" {
+		return []Product{}, nil
+	}
+
+	likePattern := "%" + keyword + "%"
+	args := []interface{}{likePattern, likePattern}
+
+	categoryClause := ""
+	if category != "" {
+		categoryClause = " AND TRIM(SHSHCG) = ?"
+		args = append(args, category)
+	}
+
+	// 商品名(SHSHNM)・メモ(SHMEMO)に対してLIKE検索。マッチ箇所が名前優先になるよう
+	// 名前ヒットを上位に並べたいので、SQL側で MATCH_FIELD を計算してORDER BYに利用する。
+	query := fmt.Sprintf(`
+		SELECT
+			COALESCE(TRIM(SHSHCD), '') AS SHSHCD,
+			COALESCE(TRIM(SHSHNM), '') AS SHSHNM,
+			COALESCE(TRIM(SHSHCG), '') AS SHSHCG,
+			COALESCE(TRIM(SHMEMO), '') AS SHMEMO,
+			CASE
+				WHEN UPPER(COALESCE(SHSHNM, '')) LIKE UPPER(?) THEN 1
+				ELSE 2
+			END AS MATCH_FIELD
+		FROM %s
+		WHERE (UPPER(COALESCE(SHSHNM, '')) LIKE UPPER(?) OR UPPER(COALESCE(SHMEMO, '')) LIKE UPPER(?))%s
+		ORDER BY MATCH_FIELD, SHSHCD
+		FETCH FIRST %d ROWS ONLY
+	`, tableName, categoryClause, limit)
+
+	// SELECT句のCASEで使うLIKEパラメータを先頭に追加
+	allArgs := append([]interface{}{likePattern}, args...)
+
+	rows, err := c.db.Query(query, allArgs...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to search products by keyword: %w", err)
+	}
+	defer rows.Close()
+
+	var products []Product
+	for rows.Next() {
+		var code, name, cat, memo string
+		var matchField int
+
+		if err := rows.Scan(&code, &name, &cat, &memo, &matchField); err != nil {
+			log.Printf("[AS400] Row scan error: %v", err)
+			continue
+		}
+
+		p := Product{
+			Code:        trimString(code),
+			Name:        trimString(name),
+			Category:    trimString(cat),
+			Description: trimString(memo),
+		}
+		products = append(products, p)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("rows iteration error: %w", err)
+	}
+
+	log.Printf("[AS400] LIKE検索: '%s' (category=%s) → %d件", keyword, category, len(products))
+	return products, nil
+}
+
+// FetchCategories はSHNMSTテーブルからユニークなカテゴリ一覧を取得する
+func (c *AS400Client) FetchCategories(tableName string) ([]string, error) {
+	query := fmt.Sprintf(`
+		SELECT DISTINCT COALESCE(TRIM(SHSHCG), '') AS CATEGORY
+		FROM %s
+		WHERE SHSHCG IS NOT NULL AND TRIM(SHSHCG) <> ''
+		ORDER BY CATEGORY
+	`, tableName)
+
+	rows, err := c.db.Query(query)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch categories: %w", err)
+	}
+	defer rows.Close()
+
+	var categories []string
+	for rows.Next() {
+		var cat string
+		if err := rows.Scan(&cat); err != nil {
+			continue
+		}
+		cat = trimString(cat)
+		if cat != "" {
+			categories = append(categories, cat)
+		}
+	}
+	return categories, nil
+}
+
 // Close は接続を閉じる
 func (c *AS400Client) Close() error {
 	return c.db.Close()

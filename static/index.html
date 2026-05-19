@@ -87,10 +87,12 @@
             display: flex;
             gap: 10px;
             margin-bottom: 20px;
+            flex-wrap: wrap;
         }
 
         .search-box input {
             flex: 1;
+            min-width: 240px;
             padding: 14px 20px;
             border: 2px solid #e0e0e0;
             border-radius: 8px;
@@ -98,9 +100,30 @@
             transition: border-color 0.3s;
         }
 
-        .search-box input:focus {
+        .search-box input:focus,
+        .search-box select:focus {
             outline: none;
             border-color: #667eea;
+        }
+
+        .search-box select {
+            padding: 14px 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            background: white;
+            min-width: 180px;
+            cursor: pointer;
+        }
+
+        .filter-info {
+            display: inline-block;
+            background: #fff3cd;
+            color: #856404;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            margin-left: 8px;
         }
 
         .results-container {
@@ -335,8 +358,15 @@
             <div class="search-box">
                 <input type="text" id="searchQuery" placeholder="検索キーワードを入力..."
                     onkeypress="if(event.key==='Enter')search()">
+                <select id="categoryFilter" title="カテゴリで絞り込み">
+                    <option value="">すべてのカテゴリ</option>
+                </select>
                 <button class="btn btn-primary" onclick="search()">検索</button>
             </div>
+            <p style="color: #666; font-size: 0.85rem; margin-bottom: 8px;">
+                カテゴリを選択すると、キーワード検索はDB2側でカテゴリAND条件を追加、
+                セマンティック検索はS3 Vectorsのメタデータフィルタで絞り込みます。
+            </p>
             <div class="example-queries">
                 <span style="color: #666; font-size: 0.85rem;">検索例:</span>
                 <span class="example-query" onclick="setQuery('トルク')">トルク</span>
@@ -387,13 +417,15 @@
                 return;
             }
 
+            const category = document.getElementById('categoryFilter').value;
+
             try {
                 const response = await fetch(`${API_BASE}/api/search/compare`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify({ query, limit: 10 })
+                    body: JSON.stringify({ query, limit: 10, category })
                 });
                 const data = await response.json();
 
@@ -403,6 +435,22 @@
             } catch (error) {
                 console.error('Error:', error);
                 alert('検索中にエラーが発生しました: ' + error.message);
+            }
+        }
+
+        async function loadCategories() {
+            try {
+                const response = await fetch(`${API_BASE}/api/categories`);
+                const data = await response.json();
+                const select = document.getElementById('categoryFilter');
+                (data.categories || []).forEach(cat => {
+                    const opt = document.createElement('option');
+                    opt.value = cat;
+                    opt.textContent = cat;
+                    select.appendChild(opt);
+                });
+            } catch (error) {
+                console.error('Error loading categories:', error);
             }
         }
 
@@ -564,8 +612,11 @@
             }
         }
 
-        // ページ読み込み時に接続状態を確認
-        window.onload = checkStatus;
+        // ページ読み込み時に接続状態を確認 + カテゴリ一覧を取得
+        window.onload = async () => {
+            await checkStatus();
+            await loadCategories();
+        };
     </script>
 </body>
 

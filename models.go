@@ -31,8 +31,9 @@ type VectorizeResponse struct {
 
 // SearchRequest は検索リクエスト
 type SearchRequest struct {
-	Query string `json:"query"`
-	Limit int    `json:"limit"`
+	Query    string `json:"query"`
+	Limit    int    `json:"limit"`
+	Category string `json:"category"` // 任意：カテゴリで絞り込み（空ならフィルタなし）
 }
 
 // SearchResponse は検索レスポンス

@@ -76,15 +76,17 @@ func (h *AppHandler) CompareSearch(c echo.Context) error {
 		req.Limit = 10
 	}
 
-	// キーワード検索（AS/400から直接）
-	keywordResults, err := h.keywordSearchAS400(ctx, req.Query, req.Limit)
+	category := strings.TrimSpace(req.Category)
+
+	// キーワード検索（AS/400から直接 LIKE）
+	keywordResults, err := h.keywordSearchAS400(ctx, req.Query, category, req.Limit)
 	if err != nil {
 		log.Printf("[CompareSearch] キーワード検索エラー: %v", err)
 		keywordResults = []SearchResult{}
 	}
 
-	// セマンティック検索（PostgreSQLベクトル検索 → AS/400詳細取得）
-	semanticResults, err := h.semanticSearchWithAS400(ctx, req.Query, req.Limit)
+	// セマンティック検索（ベクトル検索 + メタデータフィルタ → AS/400詳細取得）
+	semanticResults, err := h.semanticSearchWithAS400(ctx, req.Query, category, req.Limit)
 	if err != nil {
 		log.Printf("[CompareSearch] セマンティック検索エラー: %v", err)
 		semanticResults = []SearchResult{}
@@ -97,58 +99,42 @@ func (h *AppHandler) CompareSearch(c echo.Context) error {
 	})
 }
 
-// keywordSearchAS400 はAS/400から直接キーワード検索を実行する
-func (h *AppHandler) keywordSearchAS400(ctx context.Context, query string, limit int) ([]SearchResult, error) {
+// keywordSearchAS400 はDB2 LIKE検索でキーワードヒットを取得する
+func (h *AppHandler) keywordSearchAS400(ctx context.Context, query, category string, limit int) ([]SearchResult, error) {
 	if h.syncService == nil {
 		return []SearchResult{}, nil
 	}
 
-	// AS/400から全商品を取得してフィルタリング
-	products, err := h.syncService.FetchAllProductsFromAS400(ctx, 1000)
+	products, err := h.syncService.SearchProductsByKeywordOnAS400(ctx, query, category, limit)
 	if err != nil {
 		return nil, err
 	}
 
-	queryWords := strings.Fields(strings.ToLower(query))
-	var results []SearchResult
-
+	lowerQuery := strings.ToLower(query)
+	results := make([]SearchResult, 0, len(products))
 	for _, p := range products {
-		searchText := strings.ToLower(p.Name + " " + p.Category + " " + p.Description)
-		matchCount := 0
-		matchField := ""
-
-		for _, word := range queryWords {
-			if strings.Contains(searchText, word) {
-				matchCount++
-				if strings.Contains(strings.ToLower(p.Name), word) {
-					matchField = "name"
-				} else if strings.Contains(strings.ToLower(p.Category), word) {
-					matchField = "category"
-				} else {
-					matchField = "description"
-				}
-			}
+		// マッチ箇所判定（DB2側でMATCH_FIELD順に並んでいるのでscoreはマッチ位置で簡易付与）
+		matchField := "description"
+		score := 0.6
+		if strings.Contains(strings.ToLower(p.Name), lowerQuery) {
+			matchField = "name"
+			score = 1.0
 		}
 
-		if matchCount > 0 {
-			results = append(results, SearchResult{
-				Product:    p,
-				Score:      float64(matchCount) / float64(len(queryWords)),
-				MatchType:  "keyword",
-				MatchField: matchField,
-			})
-		}
-
-		if len(results) >= limit {
-			break
-		}
+		results = append(results, SearchResult{
+			Product:    p,
+			Score:      score,
+			MatchType:  "keyword",
+			MatchField: matchField,
+		})
 	}
 
 	return results, nil
 }
 
 // semanticSearchWithAS400 はベクトル検索後にAS/400から詳細を取得する
-func (h *AppHandler) semanticSearchWithAS400(ctx context.Context, query string, limit int) ([]SearchResult, error) {
+// category が指定されていれば S3 Vectors 側でメタデータフィルタを適用する
+func (h *AppHandler) semanticSearchWithAS400(ctx context.Context, query, category string, limit int) ([]SearchResult, error) {
 	if h.cohereClient == nil {
 		return []SearchResult{}, nil
 	}
@@ -159,8 +145,14 @@ func (h *AppHandler) semanticSearchWithAS400(ctx context.Context, query string, 
 		return nil, err
 	}
 
-	// PostgreSQLでベクトル検索（CODEとスコアのみ）
-	codeResults, err := h.db.SemanticSearch(ctx, queryVector, limit)
+	// メタデータフィルタ構築
+	var filter map[string]any
+	if category != "" {
+		filter = map[string]any{"category": category}
+	}
+
+	// ベクトルストアでベクトル検索（CODEとスコアのみ）
+	codeResults, err := h.db.SemanticSearch(ctx, queryVector, filter, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -198,6 +190,29 @@ func (h *AppHandler) semanticSearchWithAS400(ctx context.Context, query string, 
 	}
 
 	return results, nil
+}
+
+// GetCategories はAS/400から取得したカテゴリ一覧を返す（フロントのプルダウン用）
+func (h *AppHandler) GetCategories(c echo.Context) error {
+	ctx := c.Request().Context()
+
+	if h.syncService == nil {
+		return c.JSON(http.StatusOK, map[string]interface{}{
+			"categories": []string{},
+		})
+	}
+
+	categories, err := h.syncService.FetchCategoriesFromAS400(ctx)
+	if err != nil {
+		log.Printf("[GetCategories] カテゴリ取得エラー: %v", err)
+		return c.JSON(http.StatusOK, map[string]interface{}{
+			"categories": []string{},
+		})
+	}
+
+	return c.JSON(http.StatusOK, map[string]interface{}{
+		"categories": categories,
+	})
 }
 
 // GetStats は統計情報を返す

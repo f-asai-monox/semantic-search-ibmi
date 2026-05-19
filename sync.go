@@ -100,12 +100,18 @@ func (s *SyncService) vectorizeAndSave(ctx context.Context, products []Product) 
 		}
 		batch := products[i:end]
 
-		// テキスト生成（商品名 + カテゴリ + 説明を結合）
+		// テキスト生成（商品名 + カテゴリ + 説明を結合）+ メタデータ生成（カテゴリ）
 		texts := make([]string, len(batch))
 		codes := make([]string, len(batch))
+		metadatas := make([]map[string]any, len(batch))
 		for j, p := range batch {
 			texts[j] = p.Name + " " + p.Category + " " + p.Description
 			codes[j] = p.Code
+			meta := map[string]any{}
+			if p.Category != "" {
+				meta["category"] = p.Category
+			}
+			metadatas[j] = meta
 		}
 
 		// ベクトル化
@@ -115,8 +121,8 @@ func (s *SyncService) vectorizeAndSave(ctx context.Context, products []Product) 
 			continue
 		}
 
-		// DBに保存（CODEとベクトルのみ）
-		if err := s.db.UpsertProductVectors(ctx, codes, embeddings); err != nil {
+		// DBに保存（CODE + ベクトル + メタデータ）
+		if err := s.db.UpsertProductVectors(ctx, codes, embeddings, metadatas); err != nil {
 			log.Printf("[Sync] Batch %d-%d DB保存エラー: %v", i, end, err)
 			continue
 		}
@@ -144,4 +150,20 @@ func (s *SyncService) FetchAllProductsFromAS400(ctx context.Context, limit int) 
 	}
 
 	return s.as400Client.FetchProducts(s.tableName, limit)
+}
+
+// SearchProductsByKeywordOnAS400 はDB2 LIKE検索で商品を取得する（任意でカテゴリ絞り込み）
+func (s *SyncService) SearchProductsByKeywordOnAS400(ctx context.Context, keyword, category string, limit int) ([]Product, error) {
+	if s.as400Client == nil {
+		return nil, fmt.Errorf("AS/400クライアントが接続されていません")
+	}
+	return s.as400Client.SearchProductsByKeyword(s.tableName, keyword, category, limit)
+}
+
+// FetchCategoriesFromAS400 はAS/400からカテゴリ一覧を取得する
+func (s *SyncService) FetchCategoriesFromAS400(ctx context.Context) ([]string, error) {
+	if s.as400Client == nil {
+		return nil, fmt.Errorf("AS/400クライアントが接続されていません")
+	}
+	return s.as400Client.FetchCategories(s.tableName)
 }

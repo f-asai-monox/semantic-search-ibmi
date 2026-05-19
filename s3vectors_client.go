@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/s3vectors"
+	"github.com/aws/aws-sdk-go-v2/service/s3vectors/document"
 	"github.com/aws/aws-sdk-go-v2/service/s3vectors/types"
 )
 
@@ -79,14 +80,18 @@ func (v *VectorStore) InitSchema(ctx context.Context) error {
 }
 
 // UpsertProductVector は商品コードとベクトルを保存する
-func (v *VectorStore) UpsertProductVector(ctx context.Context, code string, vector []float32) error {
-	return v.UpsertProductVectors(ctx, []string{code}, [][]float32{vector})
+func (v *VectorStore) UpsertProductVector(ctx context.Context, code string, vector []float32, metadata map[string]any) error {
+	return v.UpsertProductVectors(ctx, []string{code}, [][]float32{vector}, []map[string]any{metadata})
 }
 
 // UpsertProductVectors は複数の商品コードとベクトルを一括保存する（500件ずつバッチ処理）
-func (v *VectorStore) UpsertProductVectors(ctx context.Context, codes []string, vectors [][]float32) error {
+// metadatas は各ベクトルに対応するメタデータ。nilまたは長さ0の場合はメタデータなしで保存する。
+func (v *VectorStore) UpsertProductVectors(ctx context.Context, codes []string, vectors [][]float32, metadatas []map[string]any) error {
 	if len(codes) != len(vectors) {
 		return fmt.Errorf("codes and vectors length mismatch")
+	}
+	if metadatas != nil && len(metadatas) != len(codes) {
+		return fmt.Errorf("metadatas length mismatch")
 	}
 
 	batchSize := 500
@@ -100,10 +105,14 @@ func (v *VectorStore) UpsertProductVectors(ctx context.Context, codes []string, 
 		for j := i; j < end; j++ {
 			data := make([]float32, len(vectors[j]))
 			copy(data, vectors[j])
-			putInputs[j-i] = types.PutInputVector{
+			input := types.PutInputVector{
 				Key:  aws.String(codes[j]),
 				Data: &types.VectorDataMemberFloat32{Value: data},
 			}
+			if metadatas != nil && len(metadatas[j]) > 0 {
+				input.Metadata = document.NewLazyDocument(metadatas[j])
+			}
+			putInputs[j-i] = input
 		}
 
 		_, err := v.client.PutVectors(ctx, &s3vectors.PutVectorsInput{
@@ -120,17 +129,23 @@ func (v *VectorStore) UpsertProductVectors(ctx context.Context, codes []string, 
 }
 
 // SemanticSearch はベクトル類似度検索を実行し、商品コードと類似度を返す
-func (v *VectorStore) SemanticSearch(ctx context.Context, queryVector []float32, limit int) ([]CodeWithScore, error) {
+// filter にメタデータの絞り込み条件（例: {"category": "工具"}）を渡せる。空またはnilでフィルタなし。
+func (v *VectorStore) SemanticSearch(ctx context.Context, queryVector []float32, filter map[string]any, limit int) ([]CodeWithScore, error) {
 	queryData := make([]float32, len(queryVector))
 	copy(queryData, queryVector)
 
-	output, err := v.client.QueryVectors(ctx, &s3vectors.QueryVectorsInput{
+	input := &s3vectors.QueryVectorsInput{
 		VectorBucketName: aws.String(v.bucketName),
 		IndexName:        aws.String(v.indexName),
 		QueryVector:      &types.VectorDataMemberFloat32{Value: queryData},
 		TopK:             aws.Int32(int32(limit)),
-		ReturnDistance:    true,
-	})
+		ReturnDistance:   true,
+	}
+	if len(filter) > 0 {
+		input.Filter = document.NewLazyDocument(filter)
+	}
+
+	output, err := v.client.QueryVectors(ctx, input)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query vectors: %w", err)
 	}

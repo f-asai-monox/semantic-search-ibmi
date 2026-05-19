@@ -106,6 +106,7 @@ func main() {
 	// 商品関連
 	api.GET("/products", handler.GetProducts)
 	api.GET("/stats", handler.GetStats)
+	api.GET("/categories", handler.GetCategories)
 
 	// 検索
 	api.POST("/search/compare", handler.CompareSearch)

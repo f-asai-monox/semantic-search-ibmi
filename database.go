@@ -96,7 +96,8 @@ func (d *Database) UpsertProductVector(ctx context.Context, code string, vector 
 }
 
 // UpsertProductVectors は複数の商品コードとベクトルを一括挿入する
-func (d *Database) UpsertProductVectors(ctx context.Context, codes []string, vectors [][]float32) error {
+// metadatas は VectorDB インターフェース整合のために受け取るが、pgvector実装では未使用。
+func (d *Database) UpsertProductVectors(ctx context.Context, codes []string, vectors [][]float32, metadatas []map[string]any) error {
 	if len(codes) != len(vectors) {
 		return fmt.Errorf("codes and vectors length mismatch")
 	}
@@ -152,8 +153,11 @@ func (d *Database) GetAllCodes(ctx context.Context) ([]string, error) {
 }
 
 // SemanticSearch はベクトル類似度検索を実行し、商品コードと類似度を返す
-func (d *Database) SemanticSearch(ctx context.Context, queryVector []float32, limit int) ([]CodeWithScore, error) {
-	// pgvectorのコサイン距離演算子 <=> を使用
+// filter は VectorDB インターフェース整合のために受け取るが、pgvector実装では未使用。
+// pgvectorでメタデータフィルタを行う場合は別途カラムを追加して WHERE 句で絞り込む必要があるが、
+// 本プロジェクトでは S3 Vectors 側でフィルタを行うためここでは未実装。
+func (d *Database) SemanticSearch(ctx context.Context, queryVector []float32, filter map[string]any, limit int) ([]CodeWithScore, error) {
+	_ = filter // 未使用（pgvector実装ではメタデータフィルタ非対応）
 	query := `
 		SELECT code, 1 - (name_vector <=> $1) as similarity
 		FROM product_vectors
