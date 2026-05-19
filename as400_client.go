@@ -345,13 +345,15 @@ func (c *AS400Client) SearchProductsByKeyword(tableName, keyword, category strin
 	return products, nil
 }
 
-// FetchCategories はSHNMSTテーブルからユニークなカテゴリ一覧を取得する
-func (c *AS400Client) FetchCategories(tableName string) ([]string, error) {
+// FetchCategories はSHNMSTテーブルからユニークなカテゴリ一覧（コード+名前）を取得する
+func (c *AS400Client) FetchCategories(tableName string) ([]Category, error) {
 	query := fmt.Sprintf(`
-		SELECT DISTINCT COALESCE(TRIM(SHSHCG), '') AS CATEGORY
+		SELECT DISTINCT
+			COALESCE(TRIM(SHSHCG), '') AS CODE,
+			COALESCE(TRIM(SHSHCN), '') AS NAME
 		FROM %s
 		WHERE SHSHCG IS NOT NULL AND TRIM(SHSHCG) <> ''
-		ORDER BY CATEGORY
+		ORDER BY CODE
 	`, tableName)
 
 	rows, err := c.db.Query(query)
@@ -360,15 +362,16 @@ func (c *AS400Client) FetchCategories(tableName string) ([]string, error) {
 	}
 	defer rows.Close()
 
-	var categories []string
+	var categories []Category
 	for rows.Next() {
-		var cat string
-		if err := rows.Scan(&cat); err != nil {
+		var code, name string
+		if err := rows.Scan(&code, &name); err != nil {
 			continue
 		}
-		cat = trimString(cat)
-		if cat != "" {
-			categories = append(categories, cat)
+		code = trimString(code)
+		name = trimString(name)
+		if code != "" {
+			categories = append(categories, Category{Code: code, Name: name})
 		}
 	}
 	return categories, nil

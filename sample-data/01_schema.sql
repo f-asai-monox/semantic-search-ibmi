@@ -13,6 +13,7 @@ CREATE TABLE B2BDEMOLIB.SHNMST (
     SHSHCD  CHAR(13)      NOT NULL,    -- 商品コード
     SHSHNM  VARCHAR(60)   NOT NULL,    -- 商品名
     SHSHCG  CHAR(4)       NOT NULL,    -- カテゴリコード
+    SHSHCN  VARCHAR(40)   DEFAULT '',  -- カテゴリ名 (正規化せず冗長保持)
     SHMEMO  VARCHAR(200)  DEFAULT '',  -- メモ/説明
     CONSTRAINT PK_SHNMST PRIMARY KEY (SHSHCD)
 );

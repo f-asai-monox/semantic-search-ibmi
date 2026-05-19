@@ -445,8 +445,8 @@
                 const select = document.getElementById('categoryFilter');
                 (data.categories || []).forEach(cat => {
                     const opt = document.createElement('option');
-                    opt.value = cat;
-                    opt.textContent = cat;
+                    opt.value = cat.code;
+                    opt.textContent = cat.name ? `${cat.code}: ${cat.name}` : cat.code;
                     select.appendChild(opt);
                 });
             } catch (error) {

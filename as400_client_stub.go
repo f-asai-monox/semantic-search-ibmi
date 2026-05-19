@@ -38,7 +38,7 @@ func (c *AS400Client) SearchProductsByKeyword(tableName, keyword, category strin
 }
 
 // FetchCategories はカテゴリ一覧を取得する（スタブ）
-func (c *AS400Client) FetchCategories(tableName string) ([]string, error) {
+func (c *AS400Client) FetchCategories(tableName string) ([]Category, error) {
 	return nil, fmt.Errorf("AS/400 ODBC support is not available")
 }
 

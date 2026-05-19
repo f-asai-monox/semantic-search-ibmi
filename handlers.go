@@ -192,13 +192,13 @@ func (h *AppHandler) semanticSearchWithAS400(ctx context.Context, query, categor
 	return results, nil
 }
 
-// GetCategories はAS/400から取得したカテゴリ一覧を返す（フロントのプルダウン用）
+// GetCategories はAS/400から取得したカテゴリ一覧 (コード+名前) を返す（フロントのプルダウン用）
 func (h *AppHandler) GetCategories(c echo.Context) error {
 	ctx := c.Request().Context()
 
 	if h.syncService == nil {
 		return c.JSON(http.StatusOK, map[string]interface{}{
-			"categories": []string{},
+			"categories": []Category{},
 		})
 	}
 
@@ -206,7 +206,7 @@ func (h *AppHandler) GetCategories(c echo.Context) error {
 	if err != nil {
 		log.Printf("[GetCategories] カテゴリ取得エラー: %v", err)
 		return c.JSON(http.StatusOK, map[string]interface{}{
-			"categories": []string{},
+			"categories": []Category{},
 		})
 	}
 

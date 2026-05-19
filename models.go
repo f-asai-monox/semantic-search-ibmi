@@ -9,6 +9,12 @@ type Product struct {
 	Vector      []float32 `json:"-"`           // ベクトルデータ（検索用）
 }
 
+// Category はカテゴリ一覧の1件を表す（プルダウン表示用）
+type Category struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
 // SearchResult は検索結果を表す構造体
 type SearchResult struct {
 	Product    Product `json:"product"`

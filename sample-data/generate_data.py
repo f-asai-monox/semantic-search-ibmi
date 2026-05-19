@@ -20,14 +20,8 @@ CATEGORIES = {
     "T001": {  # 手工具
         "name": "工具",
         "items": [
-            ("トルクレンチ", "{drive}差込角・最大{max}N·mのデジタルトルクレンチ。{usage}での精密な締付トルク管理に。{feat}",
-             {"drive": ["1/4インチ", "3/8インチ", "1/2インチ", "3/4インチ"],
-              "max": ["20", "40", "100", "200", "340"],
-              "usage": ["エンジン整備", "ホイールナット締結", "自動車組立", "産業機械保守"],
-              "feat": ["ブザーで設定値到達を通知", "プリセット式で繰り返し作業に強い", "LCDバックライト付き"]}),
-            ("プリセット型トルクレンチ", "{drive}対応のプリセット型トルクレンチ。設定範囲{rng}N·m。{feat}",
-             {"drive": ["1/4", "3/8", "1/2"], "rng": ["5-25", "20-100", "40-200"],
-              "feat": ["クリック音で締付完了を確認", "目盛が見やすい主尺式", "ラチェットヘッド搭載"]}),
+            ("トルクレンチ", "差込角1/2インチ・最大{max}N·mのデジタルトルクレンチ。エンジン整備での精密な締付トルク管理に。",
+             {"max": ["40", "100", "200"]}),
             ("スパナ", "{mat}製{size}mmのスパナ。{usage}に使用。コンビネーション両口タイプ。",
              {"mat": ["クロムバナジウム鋼", "炭素鋼", "ステンレス"],
               "size": ["8", "10", "12", "13", "14", "17", "19", "21", "22", "24", "27", "30", "32"],
@@ -146,6 +140,13 @@ CATEGORIES = {
              {"rng": ["1", "5", "10", "20"]}),
             ("デジタルトルクメーター", "測定範囲{rng}N·mのデジタルトルク計測器。トルクレンチ校正に使用。",
              {"rng": ["1-20", "5-100", "20-200", "50-340"]}),
+            ("トルクテスター", "{rng}N·m対応の卓上トルクテスター。{usage}",
+             {"rng": ["0.5-5", "1-20", "5-100", "20-200"],
+              "usage": ["トルクドライバー・トルクレンチの定期校正に",
+                        "出荷検査ライン向けの締付トルク管理に",
+                        "現場での簡易トルク確認用に"]}),
+            ("ダイヤル式トルクゲージ", "ダイヤル式の{rng}N·mトルクゲージ。電源不要で現場点検に向く。",
+             {"rng": ["1-10", "5-50", "20-150"]}),
             ("水準器", "全長{len}mmアルミ気泡水準器。垂直・水平の確認に。",
              {"len": ["230", "300", "450", "600"]}),
             ("コンベックス(巻尺)", "JIS1級・テープ幅{w}mm、最大{len}m。マグネット付きフック。",
@@ -350,11 +351,12 @@ def main():
     rows = []
     seq = 1
     for cat_code, cat in CATEGORIES.items():
+        cat_name = cat["name"]
         # このカテゴリで欲しいレコード数を割り当て (合計1000件になるよう調整)
         for name_base, desc_tpl, variants in cat["items"]:
             for full_name, desc in expand_template(name_base, desc_tpl, variants):
                 code = f"P{seq:08d}"
-                rows.append((code, full_name, cat_code, desc))
+                rows.append((code, full_name, cat_code, cat_name, desc))
                 seq += 1
 
     # 1000件を超えたら切り詰め、足りなければエラー
@@ -370,13 +372,14 @@ def main():
         f.write("-- 自動生成: generate_data.py が出力\n")
         f.write("-- 1000 件の商品マスタサンプルデータ\n\n")
         f.write("DELETE FROM B2BDEMOLIB.SHNMST;\n\n")
-        for code, name, cat, desc in rows:
+        for code, name, cat, cat_name, desc in rows:
             # シングルクォートをエスケープ
             name_e = name.replace("'", "''")
+            cat_name_e = cat_name.replace("'", "''")
             desc_e = desc.replace("'", "''")
             f.write(
-                f"INSERT INTO B2BDEMOLIB.SHNMST(SHSHCD,SHSHNM,SHSHCG,SHMEMO) "
-                f"VALUES('{code}','{name_e}','{cat}','{desc_e}');\n"
+                f"INSERT INTO B2BDEMOLIB.SHNMST(SHSHCD,SHSHNM,SHSHCG,SHSHCN,SHMEMO) "
+                f"VALUES('{code}','{name_e}','{cat}','{cat_name_e}','{desc_e}');\n"
             )
         f.write("\nCOMMIT;\n")
 

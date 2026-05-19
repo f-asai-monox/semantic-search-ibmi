@@ -160,8 +160,8 @@ func (s *SyncService) SearchProductsByKeywordOnAS400(ctx context.Context, keywor
 	return s.as400Client.SearchProductsByKeyword(s.tableName, keyword, category, limit)
 }
 
-// FetchCategoriesFromAS400 はAS/400からカテゴリ一覧を取得する
-func (s *SyncService) FetchCategoriesFromAS400(ctx context.Context) ([]string, error) {
+// FetchCategoriesFromAS400 はAS/400からカテゴリ一覧 (コード+名前) を取得する
+func (s *SyncService) FetchCategoriesFromAS400(ctx context.Context) ([]Category, error) {
 	if s.as400Client == nil {
 		return nil, fmt.Errorf("AS/400クライアントが接続されていません")
 	}
