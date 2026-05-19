@@ -23,27 +23,59 @@ type AS400Client struct {
 }
 
 // AS400Config はAS/400接続設定
+// Mode によって接続方式が変わる:
+//   - "ibmi"   (デフォルト): IBM i Access ODBC Driver で IBM i (DB2 for i) に接続
+//   - "db2luw":               IBM DB2 ODBC DRIVER で Db2 LUW (Docker等) に接続
 type AS400Config struct {
+	Mode     string // "ibmi" or "db2luw"
 	DSN      string // ODBCデータソース名
 	Host     string // ホスト名/IPアドレス
+	Port     string // ポート (db2luw用、デフォルト50000)
 	User     string // ユーザーID
 	Password string // パスワード
-	Library  string // ライブラリ名
+	Library  string // ライブラリ名 (ibmi) または DB名 (db2luw)
+	Driver   string // ODBCドライバ名のオーバーライド (任意)
 }
 
 // NewAS400Client は新しいAS400クライアントを作成する
 func NewAS400Client(config *AS400Config) (*AS400Client, error) {
 	var connStr string
 
-	if config.DSN != "" {
-		// DSN指定の場合
+	switch {
+	case config.DSN != "":
+		// DSN指定の場合 (モード問わず)
 		connStr = fmt.Sprintf("DSN=%s;UID=%s;PWD=%s",
 			config.DSN, config.User, config.Password)
-	} else {
-		// 直接接続の場合（IBM i Access ODBC Driver）
-		// CCSID=1208 でUTF-8変換、UNICODESQL=1 でUnicodeサポート有効化
+
+	case config.Mode == "db2luw":
+		// Db2 LUW (Linux/Unix/Windows) への接続
+		driver := config.Driver
+		if driver == "" {
+			driver = "IBM DB2 ODBC DRIVER"
+		}
+		port := config.Port
+		if port == "" {
+			port = "50000"
+		}
 		connStr = fmt.Sprintf(
-			"DRIVER={IBM i Access ODBC Driver};"+
+			"DRIVER={%s};"+
+				"DATABASE=%s;"+
+				"HOSTNAME=%s;"+
+				"PORT=%s;"+
+				"PROTOCOL=TCPIP;"+
+				"UID=%s;"+
+				"PWD=%s",
+			driver, config.Library, config.Host, port, config.User, config.Password)
+
+	default:
+		// IBM i Access ODBC Driver (DB2 for i)
+		// CCSID=1208 でUTF-8変換、UNICODESQL=1 でUnicodeサポート有効化
+		driver := config.Driver
+		if driver == "" {
+			driver = "IBM i Access ODBC Driver"
+		}
+		connStr = fmt.Sprintf(
+			"DRIVER={%s};"+
 				"SYSTEM=%s;"+
 				"UID=%s;"+
 				"PWD=%s;"+
@@ -52,32 +84,42 @@ func NewAS400Client(config *AS400Config) (*AS400Client, error) {
 				"NAM=1;"+
 				"CCSID=1208;"+
 				"UNICODESQL=1",
-			config.Host, config.User, config.Password, config.Library)
+			driver, config.Host, config.User, config.Password, config.Library)
 	}
 
 	db, err := sql.Open("odbc", connStr)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open AS/400 connection: %w", err)
+		return nil, fmt.Errorf("failed to open DB2 connection: %w", err)
 	}
 
-	// 接続テスト
 	if err := db.Ping(); err != nil {
-		return nil, fmt.Errorf("failed to ping AS/400: %w", err)
+		return nil, fmt.Errorf("failed to ping DB2: %w", err)
 	}
 
-	log.Printf("[AS400] 接続成功: %s", config.Host)
+	log.Printf("[AS400] 接続成功: mode=%s host=%s", strOrDefault(config.Mode, "ibmi"), config.Host)
 
 	return &AS400Client{db: db}, nil
 }
 
 // NewAS400ClientFromEnv は環境変数からAS400クライアントを作成する
 func NewAS400ClientFromEnv() (*AS400Client, error) {
+	mode := strings.ToLower(getEnvDefault("AS400_MODE", "ibmi"))
+
+	// db2luw モードでは Library を DB名として扱い、デフォルトは TESTDB
+	libraryDefault := "QGPL"
+	if mode == "db2luw" {
+		libraryDefault = "TESTDB"
+	}
+
 	config := &AS400Config{
+		Mode:     mode,
 		DSN:      os.Getenv("AS400_DSN"),
 		Host:     os.Getenv("AS400_HOST"),
+		Port:     os.Getenv("AS400_PORT"),
 		User:     os.Getenv("AS400_USER"),
 		Password: os.Getenv("AS400_PASSWORD"),
-		Library:  getEnvDefault("AS400_LIBRARY", "QGPL"),
+		Library:  getEnvDefault("AS400_LIBRARY", libraryDefault),
+		Driver:   os.Getenv("AS400_DRIVER"),
 	}
 
 	if config.DSN == "" && config.Host == "" {
@@ -85,6 +127,13 @@ func NewAS400ClientFromEnv() (*AS400Client, error) {
 	}
 
 	return NewAS400Client(config)
+}
+
+func strOrDefault(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
 }
 
 // FetchProducts は商品マスタからデータを取得する
